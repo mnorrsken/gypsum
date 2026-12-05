@@ -44,7 +44,7 @@ func (m *MCPHandler) toolListFiles(args map[string]any) mcpCallToolResult {
 				seen[r.Slug] = true
 				fmt.Fprintf(&sb, "- %s (/files/%s)\n", r.Slug, r.Slug)
 				for _, snip := range r.Snippets {
-					fmt.Fprintf(&sb, "  …%s…\n", snip)
+					fmt.Fprintf(&sb, "  …%s…\n", stripMatchMarkers(snip))
 				}
 			}
 		}

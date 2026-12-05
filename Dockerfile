@@ -10,11 +10,13 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY web ./web
 
-ARG TARGETOS TARGETARCH
+ARG TARGETOS TARGETARCH VERSION COMMIT
 # -s -w strips symbol table and DWARF; -trimpath drops build-host paths.
-# Shaves ~30 % off binary size with no runtime impact.
+# Shaves ~30 % off binary size with no runtime impact. VERSION and COMMIT are
+# stamped in because .git is not in the build context.
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-    go build -trimpath -ldflags="-s -w" -o /out/gypsum ./cmd/wiki
+    go build -trimpath -ldflags="-s -w -X github.com/mnorrsken/gypsum/internal/version.Version=${VERSION} -X github.com/mnorrsken/gypsum/internal/version.Commit=${COMMIT}" \
+    -o /out/gypsum ./cmd/wiki
 
 FROM alpine:3.24
 

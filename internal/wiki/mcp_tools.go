@@ -236,7 +236,7 @@ func (m *MCPHandler) toolDefinitions() []mcpTool {
 			Title:   "List Skills",
 			Section: MCPSectionSkills,
 			Description: "List all skills (procedural knowledge pages for AI retrieval). " +
-				"Returns each skill's slug, title, and tags. " +
+				"Returns each skill's slug, title, description (the first paragraph), and tags. " +
 				"Skills document how to perform tasks — build processes, testing conventions, deployment steps, coding patterns. " +
 				"Prefer search_skills over this tool when looking for specific skills — " +
 				"do not list all skills just to find one.",
@@ -302,7 +302,7 @@ func (m *MCPHandler) toolDefinitions() []mcpTool {
 		{
 			Name:        "delete_skill",
 			Title:       "Delete Skill",
-			Section:     MCPSectionSkills,
+			Section:     MCPSectionDelete,
 			Description: "Delete a skill permanently. ONLY use when the user explicitly asks to delete a skill.",
 			InputSchema: mcpSchema("object", map[string]any{
 				"slug": mcpPropString("Skill slug to delete"),
@@ -319,7 +319,8 @@ func (m *MCPHandler) toolDefinitions() []mcpTool {
 				"Example: search for 'go testing' before writing Go tests. " +
 				"Multiple queries can be provided to search for different topics at once. " +
 				"When the server has semantic search enabled, skills that match by meaning are listed too. " +
-				"Returns the full skill content when exactly one full-text match is found.",
+				"Returns the full skill content, headed by its slug, when exactly one full-text match is found, " +
+				"or when all words of a query appear in the title of exactly one matching skill (other matches follow as snippets).",
 			InputSchema: mcpSchema("object", map[string]any{
 				"query": mcpPropStringArray("Search queries — each is split into terms, each prefix-matched. E.g. ['go testing', 'deploy kubernetes']. Multiple queries search for different topics in one call."),
 				"limit": map[string]any{"type": "number", "description": "Maximum number of results to return when multiple match (default 10)."},
@@ -395,7 +396,7 @@ func (m *MCPHandler) toolDefinitions() []mcpTool {
 		{
 			Name:        "delete_note",
 			Title:       "Delete Note",
-			Section:     MCPSectionNotes,
+			Section:     MCPSectionDelete,
 			Description: "Delete a quick note permanently. This cannot be undone — prefer archive_note for notes that are merely done.",
 			InputSchema: mcpSchema("object", map[string]any{
 				"id": mcpPropString("Note id to delete."),

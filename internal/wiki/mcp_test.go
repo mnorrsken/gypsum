@@ -836,12 +836,13 @@ func TestMCPFullPageLifecycle(t *testing.T) {
 
 func TestMCPSearchSkillsMultiQuery(t *testing.T) {
 	handler, store := newTestMCP(t)
-	_ = store.Save(KindSkill, "Go_Testing", "# Go Testing\n\nTags: go, testing")
+	_ = store.Save(KindSkill, "Go_Testing", "# Go Testing\n\nTags: go, golang, testing")
 	_ = store.Save(KindSkill, "Deploy_K8s", "# Deploy K8s\n\nTags: deploy, kubernetes")
 
+	// Tag-only queries: no title match, so both come back as snippets.
 	resp := mcpCall(t, handler, 1, "tools/call", map[string]any{
 		"name":      "search_skills",
-		"arguments": map[string]any{"query": []string{"go testing", "deploy"}},
+		"arguments": map[string]any{"query": []string{"golang", "kubernetes"}},
 	})
 	text := toolResultText(t, resp)
 	if !bytes.Contains([]byte(text), []byte("Go_Testing")) {
@@ -852,6 +853,44 @@ func TestMCPSearchSkillsMultiQuery(t *testing.T) {
 	}
 	if !bytes.Contains([]byte(text), []byte("Results for:")) {
 		t.Fatalf("expected per-query headers: %s", text)
+	}
+	if !strings.HasPrefix(text, skillSnippetsHint) {
+		t.Fatalf("expected get_skill hint first: %s", text)
+	}
+}
+
+func TestMCPSearchSkillsTitleMatch(t *testing.T) {
+	handler, store := newTestMCP(t)
+	_ = store.Save(KindSkill, "GitHub_Release_Process", "# GitHub Release Process\n\nHow to cut a release.\n\nTags: release")
+	_ = store.Save(KindSkill, "Release_Workflow", "# Release Workflow\n\nRuns after the release process tags.\n\nTags: ci")
+	_ = store.Save(KindSkill, "Helm_Chart", "# Helm Chart\n\nThe chart is published by the release process.\n\nTags: helm")
+
+	text := toolResultText(t, mcpCall(t, handler, 1, "tools/call", map[string]any{
+		"name":      "search_skills",
+		"arguments": map[string]any{"query": []string{"release process"}},
+	}))
+	if !strings.HasPrefix(text, "**Slug:** GitHub_Release_Process\n\n# GitHub Release Process\n\nHow to cut a release.") {
+		t.Fatalf("expected title match in full first: %s", text)
+	}
+	if !strings.Contains(text, otherSkillsHint) {
+		t.Fatalf("expected other-matches hint: %s", text)
+	}
+	for _, slug := range []string{"Release_Workflow", "Helm_Chart"} {
+		if !strings.Contains(text, "**Slug:** "+slug) {
+			t.Fatalf("expected %s among the snippets: %s", slug, text)
+		}
+	}
+	if n := strings.Count(text, "GitHub_Release_Process"); n != 1 {
+		t.Fatalf("title match listed %d times, want 1: %s", n, text)
+	}
+
+	// "release" alone is in two titles, so nothing is returned in full.
+	text = toolResultText(t, mcpCall(t, handler, 2, "tools/call", map[string]any{
+		"name":      "search_skills",
+		"arguments": map[string]any{"query": []string{"release"}},
+	}))
+	if !strings.HasPrefix(text, skillSnippetsHint) {
+		t.Fatalf("expected snippets only: %s", text)
 	}
 }
 
@@ -1067,8 +1106,8 @@ func TestMCPFullSkillLifecycle(t *testing.T) {
 	})
 	text = toolResultText(t, resp)
 	// Single match returns full content, not a summary.
-	if text != "v2" {
-		t.Fatalf("expected full skill content in single-match search: %s", text)
+	if text != "**Slug:** Lifecycle_Skill\n\nv2" {
+		t.Fatalf("expected slug and full skill content in single-match search: %s", text)
 	}
 
 	// Delete
@@ -1863,4 +1902,69 @@ func mustSection(t *testing.T, content, heading string) string {
 		t.Fatalf("section %q: %v", heading, err)
 	}
 	return body
+}
+
+func TestMCPGetSkillNotFoundSuggests(t *testing.T) {
+	handler, store := newTestMCP(t)
+	_ = store.Save(KindSkill, "GitHub_Release_Process", "# GitHub Release Process\n\nTags: release")
+	_ = store.Save(KindSkill, "Helm_Chart", "# Helm Chart\n\nTags: helm")
+
+	txt := toolResultIsError(t, callTool(t, handler, "get_skill", map[string]any{"slug": "Release_Process"}))
+	if !strings.Contains(txt, "skill not found: Release_Process") || !strings.Contains(txt, "Closest skills: GitHub_Release_Process") {
+		t.Fatalf("expected a suggestion, got %q", txt)
+	}
+	if strings.Contains(txt, "Helm_Chart") {
+		t.Fatalf("unrelated skill suggested: %q", txt)
+	}
+
+	txt = toolResultIsError(t, callTool(t, handler, "get_skill", map[string]any{"slug": "Zzyzx_Qq"}))
+	if !strings.Contains(txt, "Use search_skills") {
+		t.Fatalf("expected search hint without matches, got %q", txt)
+	}
+}
+
+func TestMCPDeleteToolsNeedDeleteSection(t *testing.T) {
+	store := NewPageStore(t.TempDir() + "/pages")
+	h := NewMCPHandler(store, nil, map[MCPSection]bool{MCPSectionRead: true, MCPSectionSkills: true, MCPSectionNotes: true})
+	_ = store.Save(KindSkill, "Keep_Me", "# Keep Me")
+
+	for _, tool := range h.toolDefinitions() {
+		if strings.HasPrefix(tool.Name, "delete_") {
+			t.Fatalf("%s listed without the delete section", tool.Name)
+		}
+	}
+	txt := toolResultIsError(t, callTool(t, h, "delete_skill", map[string]any{"slug": "Keep_Me"}))
+	if !strings.Contains(txt, "not available") {
+		t.Fatalf("delete_skill without delete section = %q", txt)
+	}
+}
+
+func TestMCPToolAnnotations(t *testing.T) {
+	handler, _ := newTestMCP(t)
+	for _, tool := range handler.toolDefinitions() {
+		a := tool.Annotations
+		if a == nil || a.OpenWorldHint == nil || *a.OpenWorldHint {
+			t.Fatalf("%s: want openWorldHint false, got %+v", tool.Name, a)
+		}
+		isDelete := strings.HasPrefix(tool.Name, "delete_")
+		if got := a.IdempotentHint != nil && *a.IdempotentHint; got != isDelete {
+			t.Fatalf("%s: idempotentHint = %v, want %v", tool.Name, got, isDelete)
+		}
+		if isDelete && (a.DestructiveHint == nil || !*a.DestructiveHint) {
+			t.Fatalf("%s: want destructiveHint true", tool.Name)
+		}
+	}
+}
+
+func TestStripMatchMarkers(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"the <<release>> <<process>>", "the release process"},
+		{"cat <<EOF > out", "cat <<EOF > out"},
+		{"no markers", "no markers"},
+	}
+	for _, tc := range tests {
+		if got := stripMatchMarkers(tc.in); got != tc.want {
+			t.Errorf("stripMatchMarkers(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
 }

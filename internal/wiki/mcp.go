@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+
+	"github.com/mnorrsken/gypsum/internal/version"
 )
 
 // ── Wiki formatting guides (embedded in MCP tool descriptions) ─────────
@@ -60,10 +62,7 @@ type mcpServerInfo struct {
 	Version string `json:"version"`
 }
 
-const (
-	mcpServerName    = "gypsum-wiki"
-	mcpServerVersion = "0.1.0"
-)
+const mcpServerName = "gypsum-wiki"
 
 // MCPSection identifies a group of MCP tools that can be enabled/disabled.
 type MCPSection string
@@ -105,6 +104,8 @@ func ParseMCPSections(s string) map[MCPSection]bool {
 type mcpToolAnnotations struct {
 	ReadOnlyHint    *bool `json:"readOnlyHint,omitempty"`
 	DestructiveHint *bool `json:"destructiveHint,omitempty"`
+	IdempotentHint  *bool `json:"idempotentHint,omitempty"`
+	OpenWorldHint   *bool `json:"openWorldHint,omitempty"`
 }
 
 type mcpTool struct {
@@ -119,23 +120,24 @@ type mcpTool struct {
 func boolPtr(b bool) *bool { return &b }
 
 // sectionAnnotations returns MCP annotations for a tool based on its section
-// and name, so the Claude connector UI can categorize tools correctly.
+// and name, so the Claude connector UI can categorize tools correctly. Every
+// tool works only on this wiki, so none is open-world. idempotentHint is set
+// on deletes only: the spec gives it meaning only for tools that are not
+// read-only, and creates and edits can change the wiki again on a repeat.
 func sectionAnnotations(section MCPSection, name string) *mcpToolAnnotations {
 	switch section {
 	case MCPSectionRead:
-		return &mcpToolAnnotations{ReadOnlyHint: boolPtr(true)}
+		return &mcpToolAnnotations{ReadOnlyHint: boolPtr(true), OpenWorldHint: boolPtr(false)}
 	case MCPSectionDelete:
-		return &mcpToolAnnotations{DestructiveHint: boolPtr(true)}
+		return &mcpToolAnnotations{DestructiveHint: boolPtr(true), IdempotentHint: boolPtr(true), OpenWorldHint: boolPtr(false)}
 	case MCPSectionEdit:
-		return &mcpToolAnnotations{DestructiveHint: boolPtr(false)}
+		return &mcpToolAnnotations{DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)}
 	case MCPSectionSkills, MCPSectionNotes:
 		switch {
 		case strings.HasPrefix(name, "list_"), strings.HasPrefix(name, "get_"), strings.HasPrefix(name, "search_"):
-			return &mcpToolAnnotations{ReadOnlyHint: boolPtr(true)}
-		case strings.HasPrefix(name, "delete_"):
-			return &mcpToolAnnotations{DestructiveHint: boolPtr(true)}
+			return &mcpToolAnnotations{ReadOnlyHint: boolPtr(true), OpenWorldHint: boolPtr(false)}
 		default:
-			return &mcpToolAnnotations{DestructiveHint: boolPtr(false)}
+			return &mcpToolAnnotations{DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)}
 		}
 	}
 	return nil
@@ -363,7 +365,7 @@ func (m *MCPHandler) HandleRPC(req jsonRPCRequest, sessionID string, headerFn fu
 				},
 				ServerInfo: mcpServerInfo{
 					Name:    mcpServerName,
-					Version: mcpServerVersion,
+					Version: version.Get(),
 				},
 			},
 		}

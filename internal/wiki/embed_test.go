@@ -426,7 +426,7 @@ func TestSearchSkillsSingleMatchWithSemantic(t *testing.T) {
 	// One full-text match still returns the whole skill, even though the
 	// semantic side returns every skill as a candidate.
 	txt := toolResultText(t, callTool(t, h, "search_skills", map[string]any{"query": []any{"table tests"}}))
-	if !strings.HasPrefix(txt, "# Go Testing") {
+	if !strings.HasPrefix(txt, "**Slug:** Go_Testing\n\n# Go Testing") {
 		t.Fatalf("single match should return full content, got %q", txt)
 	}
 

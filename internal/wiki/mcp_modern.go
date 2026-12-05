@@ -16,6 +16,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/mnorrsken/gypsum/internal/version"
 )
 
 // ── Protocol revisions ──────────────────────────────────────────────────
@@ -188,7 +190,7 @@ type mcpDiscoverResult struct {
 // result so they identify themselves without relying on connection state.
 func modernResultMeta() map[string]any {
 	return map[string]any{
-		metaKeyServerInfo: mcpServerInfo{Name: mcpServerName, Version: mcpServerVersion},
+		metaKeyServerInfo: mcpServerInfo{Name: mcpServerName, Version: version.Get()},
 	}
 }
 

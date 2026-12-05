@@ -2,6 +2,23 @@
 
 All notable changes to Gypsum are documented in this file.
 
+## v0.65.0
+
+### Added
+- **Skill search hints** — when `search_skills` finds several skills, the output starts with a hint to call `get_skill` with a slug for the full text. A single match starts with `**Slug:** X` before the skill content. See [MCP](docs/mcp.md).
+- **Best title match in full** — when all words of a query appear in the title of exactly one matching skill, `search_skills` returns that skill in full and lists the other matches as snippets. See [Skills](docs/skills.md).
+- **Skill descriptions in `list_skills`** — each entry has a new `description` field (the first paragraph under the heading, max 300 characters).
+- **Closest slugs on unknown skill** — `get_skill` with an unknown slug returns an error that lists up to 3 closest slugs.
+- **Real MCP server version** — `serverInfo.version` now comes from the git tag, stamped with `-ldflags` in the Makefile, the Dockerfile (`VERSION` and `COMMIT` build args) and `release.yml` (image and binaries), instead of the fixed "0.1.0". See [Configuration](docs/configuration.md).
+- **MCP tool annotations** — every tool has `openWorldHint: false`; delete tools also have `idempotentHint: true`.
+
+### Changed
+- **Delete tools moved to the `delete` section** — `delete_skill` and `delete_note` are now in the `delete` MCP section, not `skills` and `notes`. See [MCP](docs/mcp.md).
+- **Clean MCP snippets** — search snippets from `search_pages`, `search_skills` and `list_files` (with a query) no longer contain the `<<`...`>>` match markers.
+
+### Notes
+- Deployments that set `GYPSUM_MCP_SECTIONS` or Helm `mcp.sections` without `delete` (for example `read,skills`) can no longer delete skills or notes over MCP. Add `delete` to the sections to keep this.
+
 ## v0.64.0
 
 ### Added

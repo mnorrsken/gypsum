@@ -48,9 +48,10 @@ type SearchResult struct {
 
 // SkillListEntry is returned by list_skills with extracted tags.
 type SkillListEntry struct {
-	Slug  string   `json:"slug"`
-	Title string   `json:"title"`
-	Tags  []string `json:"tags"`
+	Slug        string   `json:"slug"`
+	Title       string   `json:"title"`
+	Description string   `json:"description,omitempty"`
+	Tags        []string `json:"tags"`
 }
 
 var (
@@ -85,6 +86,39 @@ func MarkdownFilename(slug string) string {
 func SlugFromFilename(path string) string {
 	base := filepath.Base(path)
 	return strings.TrimSuffix(base, filepath.Ext(base))
+}
+
+// maxSkillDescription caps a skill description in runes.
+const maxSkillDescription = 300
+
+// SkillDescription returns the first paragraph of a skill below its top
+// heading, joined into one line and cut to maxSkillDescription runes. It is
+// empty when that paragraph is a heading or the Tags line.
+func SkillDescription(content string) string {
+	lines := strings.Split(content, "\n")
+	i := 0
+	for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
+		i++
+	}
+	if i < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[i]), "# ") {
+		i++
+	}
+	for i < len(lines) && strings.TrimSpace(lines[i]) == "" {
+		i++
+	}
+	var parts []string
+	for ; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
+		if line == "" || strings.HasPrefix(line, "#") || tagsLineRe.MatchString(line) {
+			break
+		}
+		parts = append(parts, line)
+	}
+	desc := strings.Join(parts, " ")
+	if r := []rune(desc); len(r) > maxSkillDescription {
+		desc = strings.TrimSpace(string(r[:maxSkillDescription])) + "…"
+	}
+	return desc
 }
 
 // ExtractTags parses a "Tags: foo, bar, baz" line from content and returns

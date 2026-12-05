@@ -64,6 +64,7 @@ MCP tool usage is tracked via Prometheus — call counts, errors, and characters
 - Feature modules — turn the optional sidebar sections (notes, files, secrets, graph, skills, scan), page sharing and the MCP endpoint on or off with `GYPSUM_MODULES` or Helm `modules.*`; a module that is off is hidden and its routes and MCP tools are gone
 - Secrets vault — a searchable list of credentials with click-to-reveal (60s) and copy-without-showing; tiles use the linked site's own picture or a title-hashed two-letter mnemonic. Encrypted in the browser, stored as markdown in git, never exposed over MCP. Secrets can have tags; tag chips filter the list (all selected tags must match). Compact two-column card layout.
 - Interactive link graph
+- MCP skill search that points to the full text: a clear title match is returned in full, `list_skills` has descriptions, and an unknown slug suggests the closest ones; MCP `serverInfo.version` follows the git tag
 - Page history with revision diffs and one-click restore of any older revision; MCP edits are committed under the calling client's name (e.g. `claude-code (MCP)`)
 - Image uploads (paste, drag-and-drop, or picker) with size hints
 - File uploads — PDF, text, CSV, JSON and Office documents are stored in `files/`, linked from pages, and searchable (text of PDFs and text files is indexed, no OCR). Photos are scaled and stripped of EXIF/GPS data on upload

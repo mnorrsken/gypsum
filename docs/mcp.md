@@ -155,7 +155,7 @@ Tokens expire after 24 hours. Re-run `mcp-proxy auth` to get a fresh token and u
 
 ## Available Tools
 
-Tools are grouped into sections (read, edit, delete, skills, notes) that can be enabled independently. Tools also depend on [feature modules](configuration.md#feature-modules): a tool is listed only when both its section and its module are on. The notes tools need the `notes` module (off by default); file and upload tools need `files`; skills tools need `skills`. The server instructions mention skills and notes only when those modules are on. Several tools were consolidated in v0.47.0 — see the notes below the table.
+Tools are grouped into sections (read, edit, delete, skills, notes) that can be enabled independently. Tools also depend on [feature modules](configuration.md#feature-modules): a tool is listed only when both its section and its module are on. The notes tools need the `notes` module (off by default); file and upload tools need `files`; skills tools need `skills`. The server instructions mention skills and notes only when those modules are on. Every delete tool, `delete_skill` and `delete_note` included, is in the `delete` section, so leaving `delete` out stops all deletes. Tools carry `readOnlyHint`, `destructiveHint` and `openWorldHint: false` annotations, and the delete tools also `idempotentHint: true`. Search snippets come without the `<<`…`>>` match markers the web UI uses for highlighting. Several tools were consolidated in v0.47.0 — see the notes below the table.
 
 ### Page tools
 
@@ -183,12 +183,12 @@ Tools are grouped into sections (read, edit, delete, skills, notes) that can be 
 
 | Tool | Section | Description |
 |---|---|---|
-| `list_skills` | skills | List all skills with slug, title, and tags. |
-| `search_skills` | skills | Tag-boosted search across skills, plus meaning-based matches when [semantic search](configuration.md#semantic-search) is enabled; accepts multiple `query` strings and a `limit`. Returns the full skill when exactly one full-text match is found. |
-| `get_skill` | skills | Read a skill's markdown by exact slug (supports `section` and `sections_only`). |
+| `list_skills` | skills | List all skills with slug, title, description (the first paragraph under the heading), and tags. |
+| `search_skills` | skills | Tag-boosted search across skills, plus meaning-based matches when [semantic search](configuration.md#semantic-search) is enabled; accepts multiple `query` strings and a `limit`. Returns the full skill, headed by its slug, when exactly one full-text match is found. When all words of a query appear in the title of exactly one matching skill, that skill comes back in full and the other matches follow as snippets. Otherwise snippets only, headed by a hint to call `get_skill` with a slug for the full text. |
+| `get_skill` | skills | Read a skill's markdown by exact slug (supports `section` and `sections_only`). For an unknown slug the error lists up to three closest slugs. |
 | `create_skill` | skills | Create a new skill. |
 | `edit_skill` | skills | Update an existing skill (same edit modes as `edit_page`). |
-| `delete_skill` | skills | Delete a skill, along with its public share link. |
+| `delete_skill` | delete | Delete a skill, along with its public share link. |
 
 See [Skills](skills.md) for how to create and use skills with LLMs.
 
@@ -203,7 +203,7 @@ Quick notes are short, sticky-note-style jottings — a middle ground between a 
 | `create_note` | notes | Create a note. The first line becomes the title; returns the new id. |
 | `edit_note` | notes | Update a note (same edit modes as `edit_page`). |
 | `archive_note` | notes | Archive a note (off the board, kept in git & searchable), or `restore: true` to move it back. |
-| `delete_note` | notes | Delete a note permanently (prefer `archive_note`). |
+| `delete_note` | delete | Delete a note permanently (prefer `archive_note`). |
 
 **Consolidations (v0.47.0):** `list_pages` absorbed the former `get_recent_pages` and `get_favorites` (now `sort: recent` / `favorites_only: true`); `page_links` absorbed `what_links_here` (now `direction: in`); and `create_page`/`edit_page` absorbed the standalone MediaWiki tools (now `format: mediawiki`). The MCP surface is 25 tools (29 with the file tools added in v0.55.0).
 

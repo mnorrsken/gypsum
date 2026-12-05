@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -20,10 +21,10 @@ var toolSectionMap = map[string]MCPSection{
 	"delete_page": MCPSectionDelete, "delete_image": MCPSectionDelete,
 	"list_skills": MCPSectionSkills, "get_skill": MCPSectionSkills,
 	"create_skill": MCPSectionSkills, "edit_skill": MCPSectionSkills,
-	"delete_skill": MCPSectionSkills, "search_skills": MCPSectionSkills,
+	"delete_skill": MCPSectionDelete, "search_skills": MCPSectionSkills,
 	"list_notes": MCPSectionNotes, "get_note": MCPSectionNotes,
 	"create_note": MCPSectionNotes, "edit_note": MCPSectionNotes,
-	"archive_note": MCPSectionNotes, "delete_note": MCPSectionNotes,
+	"archive_note": MCPSectionNotes, "delete_note": MCPSectionDelete,
 }
 
 // toolModuleMap maps tools that belong to an optional module to that module.
@@ -368,7 +369,7 @@ func (m *MCPHandler) toolSearchPages(args map[string]any) mcpCallToolResult {
 		}
 	}
 
-	text, found := m.runMultiSearch(KindPage, queries, counts, limit)
+	text, found := m.runMultiSearch(KindPage, queries, counts, limit, nil)
 	if !found {
 		return mcpText("No results found for: " + strings.Join(queries, ", "))
 	}
@@ -561,13 +562,28 @@ func (m *MCPHandler) treeRoots(graph map[string][]string) []string {
 
 // ── Multi-query search helper ──────────────────────────────────────────
 
+// matchMarkerRe finds a search term wrapped in the <<…>> markers that the
+// full-text index puts around matches for the web UI to highlight.
+var matchMarkerRe = regexp.MustCompile(`<<([^<>\n]*)>>`)
+
+// stripMatchMarkers removes the highlight markers from a snippet: in MCP
+// output they only cost tokens. Only a pair around one term is removed, so a
+// lone << in the text (a heredoc, a shift) stays.
+func stripMatchMarkers(s string) string {
+	return matchMarkerRe.ReplaceAllString(s, "$1")
+}
+
 // runMultiSearch runs each query and formats a combined, de-duplicated result
 // list (a page matched by several queries appears once). When counts is
 // non-nil, each result is annotated with its [out, in] link counts. limit
-// caps the total number of results (0 = unlimited).
-func (m *MCPHandler) runMultiSearch(kind DocKind, queries []string, counts map[string][2]int, limit int) (string, bool) {
+// caps the total number of results (0 = unlimited). Slugs in exclude are left
+// out.
+func (m *MCPHandler) runMultiSearch(kind DocKind, queries []string, counts map[string][2]int, limit int, exclude map[string]bool) (string, bool) {
 	var sb strings.Builder
 	seen := map[string]bool{}
+	for slug := range exclude {
+		seen[slug] = true
+	}
 	total := 0
 	found := false
 	for _, q := range queries {
@@ -596,10 +612,10 @@ func (m *MCPHandler) runMultiSearch(kind DocKind, queries []string, counts map[s
 			}
 			if len(r.Snippets) > 0 {
 				for _, snip := range r.Snippets {
-					fmt.Fprintf(&sb, "> %s\n", snip)
+					fmt.Fprintf(&sb, "> %s\n", stripMatchMarkers(snip))
 				}
 			} else if r.Excerpt != "" {
-				fmt.Fprintf(&sb, "> %s\n", r.Excerpt)
+				fmt.Fprintf(&sb, "> %s\n", stripMatchMarkers(r.Excerpt))
 			}
 			sb.WriteString("\n")
 		}
@@ -627,7 +643,7 @@ func (m *MCPHandler) toolGetSkill(args map[string]any) mcpCallToolResult {
 	}
 	skill, err := m.store.Load(KindSkill, slug)
 	if err != nil {
-		return mcpError("skill not found: " + slug)
+		return mcpError(m.skillNotFound(slug))
 	}
 	return getDocResult(skill.Content, args)
 }
@@ -697,6 +713,35 @@ func (m *MCPHandler) toolDeleteSkill(args map[string]any, author string) mcpCall
 	return mcpText(fmt.Sprintf("Deleted skill '%s'", slug))
 }
 
+// maxSkillSuggestions caps the slugs offered when get_skill misses.
+const maxSkillSuggestions = 3
+
+// skillNotFound explains a get_skill miss and offers the closest slugs, found
+// by searching for the words of the slug that was asked for.
+func (m *MCPHandler) skillNotFound(slug string) string {
+	msg := "skill not found: " + slug + "."
+	results, err := m.store.Search(KindSkill, TitleFromSlug(slug))
+	if err != nil || len(results) == 0 {
+		return msg + " Use search_skills to find the slug."
+	}
+	var slugs []string
+	for _, r := range results {
+		if len(slugs) == maxSkillSuggestions {
+			break
+		}
+		slugs = append(slugs, r.Slug)
+	}
+	return msg + " Closest skills: " + strings.Join(slugs, ", ") + ". Call get_skill with one of these slugs."
+}
+
+// skillSnippetsHint heads a multi-match search_skills result, which shows
+// only snippets, so the caller knows how to read a whole skill.
+const skillSnippetsHint = "Several skills match; these are snippets only. Call get_skill with a slug below to read the full skill.\n\n"
+
+// otherSkillsHint introduces the snippets listed after a skill returned in
+// full because its title matched the query.
+const otherSkillsHint = "Other matching skills, snippets only. Call get_skill with a slug to read one in full.\n\n"
+
 func (m *MCPHandler) toolSearchSkills(args map[string]any) mcpCallToolResult {
 	queries, ok := mcpArgStringArray(args, "query")
 	if !ok {
@@ -707,17 +752,19 @@ func (m *MCPHandler) toolSearchSkills(args map[string]any) mcpCallToolResult {
 		limit = int(n)
 	}
 
-	// Collect unique full-text matches across all queries. Semantic matches
-	// are left out here: they nearly always add candidates, which would hide
-	// a precise single match.
+	// Collect full-text matches per query. Semantic matches are left out
+	// here: they nearly always add candidates, which would hide a precise
+	// single match.
 	seen := map[string]struct{}{}
 	var uniqueSlugs []string
-	for _, q := range queries {
+	perQuery := make([][]string, len(queries))
+	for i, q := range queries {
 		results, err := m.store.SearchFullText(KindSkill, q)
 		if err != nil {
 			continue
 		}
 		for _, r := range results {
+			perQuery[i] = append(perQuery[i], r.Slug)
 			if _, dup := seen[r.Slug]; !dup {
 				seen[r.Slug] = struct{}{}
 				uniqueSlugs = append(uniqueSlugs, r.Slug)
@@ -727,18 +774,83 @@ func (m *MCPHandler) toolSearchSkills(args map[string]any) mcpCallToolResult {
 
 	// Single match — return the full skill content.
 	if len(uniqueSlugs) == 1 {
-		skill, err := m.store.Load(KindSkill, uniqueSlugs[0])
+		text, err := m.fullSkillText(uniqueSlugs[0])
 		if err != nil {
 			return mcpError("failed to load skill: " + err.Error())
 		}
-		return mcpText(skill.Content)
+		return mcpText(text)
 	}
 
-	text, found := m.runMultiSearch(KindSkill, queries, nil, limit)
-	if !found {
-		return mcpText("No skills found for: " + strings.Join(queries, ", "))
+	// A query whose words all appear in the title of exactly one matching
+	// skill names that skill: return it in full, ahead of the snippets.
+	var full []string
+	fullSet := map[string]bool{}
+	for i, q := range queries {
+		terms := splitSearchTerms(q)
+		var hits []string
+		for _, slug := range perQuery[i] {
+			if titleHasAllTerms(TitleFromSlug(slug), terms) {
+				hits = append(hits, slug)
+			}
+		}
+		if len(hits) == 1 && !fullSet[hits[0]] {
+			fullSet[hits[0]] = true
+			full = append(full, hits[0])
+		}
 	}
-	return mcpText(text)
+
+	var sb strings.Builder
+	for _, slug := range full {
+		text, err := m.fullSkillText(slug)
+		if err != nil {
+			return mcpError("failed to load skill: " + err.Error())
+		}
+		sb.WriteString(text)
+		sb.WriteString("\n\n")
+	}
+
+	text, found := m.runMultiSearch(KindSkill, queries, nil, limit, fullSet)
+	switch {
+	case len(full) == 0 && !found:
+		return mcpText("No skills found for: " + strings.Join(queries, ", "))
+	case len(full) == 0:
+		return mcpText(skillSnippetsHint + text)
+	case found:
+		sb.WriteString("---\n\n" + otherSkillsHint + text)
+	}
+	return mcpText(strings.TrimRight(sb.String(), "\n"))
+}
+
+// fullSkillText returns a skill's content headed by its slug, so the caller
+// can pass the slug on to get_skill or edit_skill.
+func (m *MCPHandler) fullSkillText(slug string) (string, error) {
+	skill, err := m.store.Load(KindSkill, slug)
+	if err != nil {
+		return "", err
+	}
+	return "**Slug:** " + slug + "\n\n" + skill.Content, nil
+}
+
+// titleHasAllTerms reports whether every search term is a prefix of some word
+// of title, the same prefix rule the search itself uses.
+func titleHasAllTerms(title string, terms []string) bool {
+	if len(terms) == 0 {
+		return false
+	}
+	words := splitSearchTerms(title)
+	for _, term := range terms {
+		ok := false
+		for _, w := range words {
+			if strings.HasPrefix(w, term) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // ── Note tool implementations ──────────────────────────────────────────

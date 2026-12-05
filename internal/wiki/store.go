@@ -557,9 +557,10 @@ func (s *PageStore) ListSkillEntries() ([]SkillListEntry, error) {
 			tags = []string{}
 		}
 		skills = append(skills, SkillListEntry{
-			Slug:  slug,
-			Title: TitleFromSlug(slug),
-			Tags:  tags,
+			Slug:        slug,
+			Title:       TitleFromSlug(slug),
+			Description: SkillDescription(string(content)),
+			Tags:        tags,
 		})
 	}
 

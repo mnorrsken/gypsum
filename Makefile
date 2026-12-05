@@ -7,7 +7,10 @@ IMAGE    := $(REGISTRY):$(TAG)
 # Strip the symbol table (-s) and DWARF debug info (-w); -trimpath drops
 # absolute build paths from the binary. Shaves ~30 % off binary size with no
 # runtime impact (panic stack traces still resolve via .gopclntab).
-GO_LDFLAGS := -s -w
+PKG        := github.com/mnorrsken/gypsum
+VERSION    := $(shell git describe --tags --always --dirty)
+COMMIT     := $(shell git rev-parse --short HEAD)
+GO_LDFLAGS := -s -w -X $(PKG)/internal/version.Version=$(VERSION) -X $(PKG)/internal/version.Commit=$(COMMIT)
 GO_BUILD   := go build -trimpath -ldflags="$(GO_LDFLAGS)"
 
 HELM_RELEASE := gypsum
@@ -76,7 +79,7 @@ clean:
 	rm -rf bin
 
 docker-build:
-	docker build -t $(IMAGE) .
+	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) -t $(IMAGE) .
 
 docker-run:
 	docker run --rm -p 8080:8080 -v $(PWD)/data:/app/data $(IMAGE)

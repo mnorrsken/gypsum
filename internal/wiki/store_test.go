@@ -495,6 +495,34 @@ func TestListSkillEntries(t *testing.T) {
 	if len(entries[2].Tags) != 0 {
 		t.Fatalf("expected empty tags for No_Tags, got %v", entries[2].Tags)
 	}
+
+	// Description is the first paragraph; the Tags line is not one.
+	if entries[2].Description != "A skill without tags." {
+		t.Fatalf("unexpected description for No_Tags: %q", entries[2].Description)
+	}
+	if entries[1].Description != "" {
+		t.Fatalf("expected no description for Go_Testing, got %q", entries[1].Description)
+	}
+}
+
+func TestSkillDescription(t *testing.T) {
+	long := strings.Repeat("a", maxSkillDescription+10)
+	tests := []struct {
+		name, content, want string
+	}{
+		{"first paragraph", "# T\n\nLine one\nline two.\n\nMore.", "Line one line two."},
+		{"no heading", "Just text.\n\n## When", "Just text."},
+		{"heading next", "# T\n\n## When to Use\n\nx", ""},
+		{"tags only", "# T\n\nTags: a, b", ""},
+		{"capped", "# T\n\n" + long, strings.Repeat("a", maxSkillDescription) + "…"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := SkillDescription(tc.content); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
 
 func TestListSkillEntriesEmpty(t *testing.T) {

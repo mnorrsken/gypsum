@@ -42,7 +42,7 @@ The **Share** tab on a skill creates a secret public link, the same way as for a
 
 | Tool | Description |
 |---|---|
-| `list_skills` | List all skills with their tags |
+| `list_skills` | List all skills with their description and tags |
 | `get_skill` | Read a skill's full markdown content |
 | `create_skill` | Create a new skill |
 | `edit_skill` | Update an existing skill |
