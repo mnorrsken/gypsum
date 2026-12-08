@@ -18,7 +18,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w -X github.com/mnorrsken/gypsum/internal/version.Version=${VERSION} -X github.com/mnorrsken/gypsum/internal/version.Commit=${COMMIT}" \
     -o /out/gypsum ./cmd/wiki
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 # git + ca-certificates are required at runtime; tini reaps orphaned processes
 # (see ENTRYPOINT); bash, curl and nano are added so the container can be
