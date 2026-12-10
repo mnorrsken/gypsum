@@ -2,6 +2,11 @@
 
 All notable changes to Gypsum are documented in this file.
 
+## v0.65.1
+
+### Changed
+- **Dependencies** — `modernc.org/sqlite` 1.63.0 → 1.64.0, `github.com/chromedp/chromedp` 0.24.0 → 0.24.3 and `github.com/chromedp/cdproto` 0.160.12 → 0.161.2 (both used by the browser tests), and the Docker runtime image `alpine:3.24` → `alpine:3.25`.
+
 ## v0.65.0
 
 ### Added
