@@ -2,6 +2,11 @@
 
 All notable changes to Gypsum are documented in this file.
 
+## v0.65.2
+
+### Changed
+- **Dependencies** — `golang.org/x/net` 0.63.0 → 0.65.0, `golang.org/x/image` 0.48.0 → 0.49.0, `github.com/yuin/goldmark` 1.8.7 → 1.8.8, and `github.com/chromedp/chromedp` 0.24.3 → 0.24.8 and `github.com/chromedp/cdproto` 0.161.2 → 0.162.4 (both used by the browser tests).
+
 ## v0.65.1
 
 ### Changed
